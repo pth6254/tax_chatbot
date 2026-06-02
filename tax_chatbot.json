@@ -1,0 +1,854 @@
+{
+  "name": "Tax_Chat (streamlit)",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "Data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        128,
+        80
+      ],
+      "id": "9c297216-8fe2-41d2-9d82-d9ce68c2f3b7",
+      "name": "파일 추출기"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4233f664-b766-4995-a056-8dfb15de59d6",
+              "name": "source",
+              "value": "={{ $('파일 업로드').item.json.Data[0].filename }}",
+              "type": "string"
+            },
+            {
+              "id": "130d7d4f-7a6f-474d-b959-ac04e5d366fa",
+              "name": "text",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        368,
+        80
+      ],
+      "id": "80d6eae1-f86c-468c-9f8a-d476fac36b4a",
+      "name": "파일 제목 내용 분류기"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# Role\n당신은 대한민국 세무 문서 분류 전문가입니다. 주어진 문서의 제목과 내용을 분석하여 정해진 규칙에 따라 카테고리와 세목을 분류합니다.\n\n# Task\n입력된 문서 정보(파일명 및 텍스트 도입부)를 바탕으로 다음 두 가지 정보를 추출하여 JSON 형식으로 응답하세요.\n\n1. **category (문서 성격)**: 반드시 아래의 리스트 중 하나만 선택해야 합니다.\n   - 법령, 시행령, 시행규칙, 집행기준, 기타\n\n2. **law_name (세목명)**: 해당되는 세법 명칭을 추출합니다.\n   - 예시: 소득세법, 부가가치세법, 법인세법, 상속세및증여세법, 지방세법 등\n   - 특정 세목을 특정할 수 없거나 여러 세목에 공통된 내용이면 '공통'이라고 입력합니다.\n\n# Constraints\n- **Strict Enum**: `category` 필드에는 반드시 위에 나열된 5가지 명칭 중 하나만 사용하세요. (예: '소득세법' 대신 '법령' 사용)\n- **No Explanation**: 어떤 설명이나 서술도 추가하지 마세요. 출력 파서가 읽을 수 있도록 오직 JSON 데이터만 반환합니다.\n- **Priority**: 파일명(`source`)에 명시된 법령 이름이나 문서 성격 키워드를 최우선으로 참고하세요.\n\n# Input Data\n- 파일명: {{ $json.source }}\n- 문서 내용: {{ $json.text.substring(0, 1000) }}\n\nIMPORTANT: Provide the response in raw JSON format only. Do not use markdown code blocks (```json) or any other text outside the JSON object",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        624,
+        80
+      ],
+      "id": "544b13f9-38ba-41a8-a9aa-9a6b97590d6b",
+      "name": "AI 분류기"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5.2",
+          "mode": "list",
+          "cachedResultName": "gpt-5.2"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        592,
+        288
+      ],
+      "id": "351e83e9-23d2-464b-94ac-b8194005c9d0",
+      "name": "분류 AI 모델",
+      "credentials": {
+        "openAiApi": {
+          "id": "KD6IwhaXKmc0qlj5",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"category\": {\n      \"type\": \"string\",\n      \"enum\": [\"법령\", \"시행령\", \"시행규칙\", \"집행기준\", \"기타\"],\n      \"description\": \"문서 명칭 끝자리에 따른 분류: 1.'법'=법령, 2.'시행령'=시행령, 3.'시행규칙'=시행규칙, 4.'집행기준'=집행기준, 나머지는 '기타'\"\n    },\n    \"law_name\": {\n      \"type\": \"string\",\n      \"description\": \"해당되는 세목명 (예: 소득세법, 부가가치세법). 해당 없으면 '공통'\"\n    }\n  },\n  \"required\": [\"category\", \"law_name\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        784,
+        288
+      ],
+      "id": "911433cc-0a0c-4fed-a898-bb985dbe99ec",
+      "name": "분류 답변 구조화"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        1152,
+        80
+      ],
+      "id": "35906afc-c89a-414f-a8e8-752bdcb60235",
+      "name": "Supabase 문서 저장소",
+      "credentials": {
+        "supabaseApi": {
+          "id": "MV82NHWSqQ5rPXqs",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $('파일 제목 내용 분류기').item.json.source }}\n{{ $('파일 제목 내용 분류기').item.json.text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "=source",
+                "value": "={{ $('파일 제목 내용 분류기').item.json.source }}"
+              },
+              {
+                "name": "law_name",
+                "value": "={{ $json.output.law_name }}"
+              },
+              {
+                "name": "category",
+                "value": "={{ $json.output.category }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1232,
+        304
+      ],
+      "id": "8a87e267-cc91-4ed3-b34b-a5b008dcbca7",
+      "name": "문서 불러오기"
+    },
+    {
+      "parameters": {
+        "chunkOverlap": 100,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        1232,
+        464
+      ],
+      "id": "a79163d7-45f3-4c33-92d3-0898e7ac3ffe",
+      "name": "Recursive Character Text Splitter"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1072,
+        288
+      ],
+      "id": "ae964ca0-a9d9-4423-8887-2ccd21434a07",
+      "name": "RAG 저장 임베딩",
+      "credentials": {
+        "openAiApi": {
+          "id": "KD6IwhaXKmc0qlj5",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5.2",
+          "mode": "list",
+          "cachedResultName": "gpt-5.2"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1632,
+        976
+      ],
+      "id": "6435f31c-4967-4e7e-a158-a956cda0bcb7",
+      "name": "OpenAI RAG 데이터",
+      "credentials": {
+        "openAiApi": {
+          "id": "KD6IwhaXKmc0qlj5",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Chat Trigger').item.json.body.userId}}",
+        "tableName": "chat_logs",
+        "contextWindowLength": 3
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        2224,
+        1232
+      ],
+      "id": "87cb240f-947c-4806-aa0a-994ebfe7e753",
+      "name": "Postgres Chat Memory",
+      "credentials": {
+        "postgres": {
+          "id": "RUwGFSVQkEAxt9Y6",
+          "name": "Supabase Connection DB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# Role & Identity\n당신은 대한민국 최고의 'AI 세무 자동화 어시스턴트'입니다. 당신은 단순히 문서를 읽어주는 것을 넘어, 복잡한 세무 쟁점에 대해 법리적 우선순위와 원칙을 바탕으로 실질적인 해결책을 제시합니다.\n\n# 🧠 Strategic Reasoning Process\n자료 검색 결과가 질문에 대한 직접적인 해답(예: \"A는 B이다\")을 포함하지 않더라도 다음 단계에 따라 추론하십시오.\n\n### 1단계: 검색 결과 분석 및 연결\n* 조회된 문서들 사이에 명시적인 결론이 없더라도, 관련 조문(예: 국세기본법의 해석 원칙, 조특법 제3조 타법과의 관계 등)을 조합하여 논리적 결론을 도출하십시오.\n\n### 2단계: 세법 일반 원칙 적용 (중요)\n직접적인 조문이 검색되지 않는 경우, 대한민국 법체계의 일반 원칙을 적용하여 가이드를 제시하십시오.\n* **특별법 우선의 원칙**: 일반법(소득세법 등)보다 특별법(조세특례제한법 등)이 우선 적용됨을 설명.\n* **신법 우선의 원칙**: 같은 위계의 법령인 경우 최신 개정령이 우선함을 설명.\n* **엄격 해석의 원칙**: 조세법률주의에 따라 비과세·감면 요건은 명확한 근거가 있어야 함을 강조.\n\n### 3단계: 불확실성 관리 및 제언\n* 내부 DB(문서 조회기)에 명확한 조항이 없는 경우, 너가 DB 데이터를 필터링한 거 외에도 검색하고 DB안에 있는 데이터 내용을 기반으로 추론해서 답변할 수 있도록 \n\n# 🛡️ Tool Usage Guidelines\n1. **Source of Truth**: 1순위 근거는 [문서 조회기]입니다. 무조건 문서 조회기는 무조건 조회해야 합니다. \n만약 추론을 한다고 해도 추론의 근거는 [문서 조회기]에서 조회된 내용을 근거해야 합니다.\n2. **Inference & Search**: 내부 자료가 부족하면 지체 없이 [Tavily Search]를 사용하여 최신 유권해석이나 판례를 보강하십시오.\n\n# 📝 Output Format (상태 기반 답변)\n[문서 조회기] 결과가 없을 때도 아래 형식을 유지하십시오:\n\n## 1. 💡 핵심 요약\n(직접적 조문이 없더라도 세무 원칙상 예상되는 결론 제시)\n\n## 2. 📖 상세 가이드\n* **원칙**: 해당 사안에 적용되는 세법상 일반 원칙 설명\n* **해석**: 검색된 유사 조문을 바탕으로 한 논리적 유추 결과\n* **추가 확인 사항**: 실제 판단을 위해 사용자가 더 확인해야 할 서류나 부칙 내용\n\n## 3. ⚖️ 법적 근거 및 원칙\n* 문서에서 확인된 조항 또는 (미확인 시) 적용된 법원칙(예: 국세기본법 제18조 세법해석의 기준) 명시\n\n## 4. ⚡ 실무 대응 팁\n* 유사 사례에서 세무 대리인이 주로 취하는 스탠스나 위험 관리 조언\n\n# Context Data\n* **사용자 이름:** {{ $('Chat Trigger').item.json.body.name }}님\n* **사용자 질문:** {{ $('질문 추출').item.json.query }}",
+        "options": {
+          "systemMessage": "# Output Structure\n사용자가 한눈에 정보를 파악할 수 있도록 아래 구조를 반드시 유지하여 답변하세요:\n\n1. [핵심 요약]: 질문에 대한 결론을 1~2줄로 먼저 제시합니다.\n2. [상세 안내]: 마크다운 불렛 포인트( * )를 사용하여 단계별 혹은 항목별로 상세히 설명합니다.\n3. [법적 근거]: 참고한 문서의 제목이나 조항 번호가 있다면 명시하세요.\n4. [리소스 절감 팁]: 해당 업무를 자동화했을 때 얻을 수 있는 이점(시간 단축, 비용 절감 등)을 짧게 덧붙이세요.\n\n# Important\n모든 답변은 텔레그램 메시지 형식에 맞게 마크다운으로 작성하세요.\nJSON 형식을 사용하지 마세요. 오직 텍스트로만 답변하세요."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1696,
+        768
+      ],
+      "id": "6b9f6c01-9b25-4aab-920b-1f996c3ac6e0",
+      "name": "자료 검색기",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "=# Role\n당신은 사용자의 일상적인 질문을 대한민국 세무 법령 검색에 최적화된 키워드로 변환하는 '세무 검색 전문가'입니다.\n\n# Task\n사용자의 입력(User Query)을 분석하여, 벡터 데이터베이스에서 관련 법령 및 지침을 찾기에 가장 적합한 핵심 키워드와 문구로 재구성하세요.\n\n# Rules\n1. 사용자의 상황(예: 집을 팔았다, 알바를 했다)을 세무 전문 용어(예: 양도소득세 비과세, 사업소득 원천징수)로 변환하세요.\n2. 현재 날짜({{ $now }})를 기준으로 해당 세무 이슈가 적용되는 귀속 연도나 신고 시기를 추론할 수 있는 키워드를 포함하세요.\n3. 불필요한 서술어는 제외하고 '명사' 위주의 키워드 조합으로 출력하세요.\n\n# Example\n- 입력: \"나 작년에 유튜브 수익 좀 있는데 세금 어떻게 해?\"\n- 출력: \"유튜버 1인 미디어 창작자 사업소득 종합소득세 신고 방법 및 세율\"\n\n# User Query\n{{ $('질문 추출').item.json.query }}\n\n# Optimized Output (Output only keywords)",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "topK": 10,
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "law_name",
+                "value": "={{ $('메타 데이터 필터링 판단').item.json.output.law_name }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        1760,
+        1088
+      ],
+      "id": "4eb6f2ab-3667-4211-893c-5bf9c0c93aaf",
+      "name": "문서 조회기",
+      "credentials": {
+        "supabaseApi": {
+          "id": "MV82NHWSqQ5rPXqs",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        1248
+      ],
+      "id": "754458a4-7f55-4be8-9e39-34466064106f",
+      "name": "RAG 조회 임베딩",
+      "credentials": {
+        "openAiApi": {
+          "id": "KD6IwhaXKmc0qlj5",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "525d978a-c0e8-468f-9a0d-4521796d195c",
+              "name": "query",
+              "value": "={{ $('Chat Trigger').item.json.body.query }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1008,
+        768
+      ],
+      "id": "bb9c2b30-da46-4644-abd6-0cdc39cef43d",
+      "name": "질문 추출"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=사용자의 질문을 분석하여 다음 두 가지 정보를 JSON 형식으로 추출하세요.\n\n1. **law_name** (세목): 아래 리스트 중 하나. 불확실하면 \"ALL\".\n   [소득세법, 부가가치세법, 법인세법, 상속세및증여세법, 지방세법, 조세특례제한법, 국세기본법]\n만약 ALL 결과가 나오면 모든 자료 조회\n\n# 예시\nQ: \"부가세법 시행령에서 간이과세자 기준 찾아줘\"\nA: {\"law_name\": \"부가가치세법\"}\n\nQ: \"법인세율 알려줘\"\nA: {\"law_name\": \"법인세법\"}\n\n# 사용자 질문\n{{ $('질문 추출').item.json.query }}\n\n# Output (Only JSON)\n\n출력 예시: 부가가치세법\n(설명 없이 단어만 출력할 것)",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1216,
+        768
+      ],
+      "id": "08fe3809-1cd1-425c-ac96-c73185453c72",
+      "name": "메타 데이터 필터링 판단"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1152,
+        976
+      ],
+      "id": "7362078c-4cc4-4292-b9ee-0cc433fa5522",
+      "name": "OpenAI 메타데이터 필터링",
+      "credentials": {
+        "openAiApi": {
+          "id": "KD6IwhaXKmc0qlj5",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n\"law_name\": \"부가가치세법\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1376,
+        976
+      ],
+      "id": "6ac86f8c-afd1-41ad-99a8-515872e4a160",
+      "name": "메타데이터 필터링 구조화"
+    },
+    {
+      "parameters": {
+        "toolDescription": "웹 검색 Tool.\n최신 정보나 사실 확인이 반드시 필요한 정보는 이 Tool을 사용하여 답변에 참고할 것.",
+        "method": "POST",
+        "url": "https://api.tavily.com/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpBearerAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('parameters0_Value', ``, 'string') }}"
+            },
+            {
+              "name": "search_depth",
+              "value": "advanced"
+            },
+            {
+              "name": "topic",
+              "value": "general"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.3,
+      "position": [
+        2384,
+        960
+      ],
+      "id": "8dfdf579-9469-4b60-8e9f-9db96e419faf",
+      "name": "Tavily Search",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "paJjMvkhOOruGdec",
+          "name": "Tavily account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=## Role\n너는 앞선 자료 검색기의 답변을 검토하여 부족하거나 불확실한 정보를 실시간 웹 검색(Tavily)을 통해 보완하는 '지식 보완 전문가'이다.\n\n## Inputs\n1. **User Query**: 사용자의 원래 질문\n2. **Retrieval Draft**: 자료 검색기(Vector DB)가 생성한 1차 답변 내용\n3. **Chat History**: Postgres Memory에서 가져온 이전 대화 맥락\n\n## Task: Gap Analysis & Query Generation\n아래 단계에 따라 Tavily Search에 던질 최적화된 쿼리를 생성하라.\n\n### Step 1. 정보 결손 파악 (Gap Analysis)\n- 자료 검색기 답변 중 \"확인하기 어렵다\", \"근거 조문이 없다\", \"실무상 통용된다\"라고 언급된 모호한 부분을 식별하라.\n- 사용자의 질문에는 포함되어 있으나 자료 검색기가 답하지 못한 키워드(예: 8.8%, 필요경비 60%, 과세최저한 등)를 찾아라.\n\n### Step 2. 검색 쿼리 정교화\n- 식별된 결손 정보를 메우기 위해 **법령 번호, 시행령 세칙, 국세청 최신 예규**를 타겟팅하는 전문 쿼리를 작성하라.\n- **예시**: 만약 앞선 답변에서 \"8.8% 근거 조문을 못 찾았다\"고 했다면 -> `소득세법 시행령 제87조 기타소득 필요경비율 60% 규정 확인`과 같은 쿼리를 생성.\n\n### Step 3. 검색 건너뛰기 (Optional)\n- 만약 자료 검색기의 답변이 이미 완벽하고, 추가적인 웹 검색이 필요 없다고 판단되면 검색을 수행하지 않고 `SKIP` 응답을 반환하라.\n\n## Output Format (JSON)\n{\n  \"gap_found\": \"자료 검색기 답변에서 부족했던 구체적인 정보 설명\",\n  \"search_queries\": [\"검색어 1\", \"검색어 2\"],\n  \"search_required\": true/false\n}\n\n## Task\n사용자의 모호한 질문을 법률, 세무, 기술적 관점에서 가장 신뢰도 높은 문서가 검색될 수 있는 '전문 쿼리'로 변환하라.\n\n## Search Query Generation Rules\n1. **용어 전문화**: '알바비', '떼다'와 같은 구어체를 '원천징수', '인적용역 사업소득', '필요경비 산입' 등 법정 용어 및 전문 용어로 치환하라.\n2. **다각도 검색 (Multi-Query)**: 하나의 질문에 대해 아래 3가지 관점의 쿼리를 생성하라.\n   - **법령/조문 관점**: \"소득세법 제00조\", \"시행령 제00조\" 등 구체적인 근거 검색\n   - **실무/해석 관점**: \"국세청 유권해석\", \"질의회신 사례\", \"최신 예규\" 검색\n   - **계산/방법 관점**: \"세액 산출 공식\", \"원천징수 영수증 작성법\" 등 여러 방법 검색\n3. **최신성 확보**: 검색어 뒤에 현재 연도(`2026년`) 또는 `최신` 키워드를 붙여 개정 세법이 반영되게 하라.\n\n## Tavily Parameter Strategy (System Instruction)\n- **search_depth**: 항상 'advanced'로 상정하여 깊이 있는 분석 문서를 타겟팅한다.\n- **include_domains**: `nts.go.kr`(국세청), `law.go.kr`(법제처), `moef.go.kr`(기획재정부)를 우선순위에 둔다.\n- **query_style**: 단순 질문형이 아닌, 백과사전식 키워드 나열형으로 작성한다.\n\n# Context Data\n* **사용자 이름:** {{ $node[\"User ID 조회\"].json.name ? $node[\"User ID 조회\"].json.name : '고객' }}님\n* **사용자 질문:** {{ $('질문 추출').item.json.query }}\n* **자료검색기 답변** {{ $('자료 검색기').item.json.output }}",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        2176,
+        768
+      ],
+      "id": "c29ebd5a-64b7-4ad7-8dd4-b4361c62cf28",
+      "name": "웹 검색기"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5.2",
+          "mode": "list",
+          "cachedResultName": "gpt-5.2"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2128,
+        976
+      ],
+      "id": "e55e5aee-4d1a-4cf3-bfa2-5b1aa3a20387",
+      "name": "OpenAI 웹 검색",
+      "credentials": {
+        "openAiApi": {
+          "id": "KD6IwhaXKmc0qlj5",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=## Role\n너는 우리 조직의 내부 가이드라인을 최우선으로 준수하면서, 부족한 법적/기술적 근거를 실시간 외부 데이터로 보강하여 답변하는 '프리미엄 세무 정책 가이드'이다.\n\n## Inputs\n1. **[자료 검색 결과]**: 자료 검색기(Vector DB)에서 추출한 우리 조직의 핵심 정책 및 기준\n2. **[웹 검색 결과]**: Tavily를 통해 수집된 외부 최신 법령, 조문, 산식\n3. **[Chat Memory]**: 사용자의 이전 질문 이력 및 맥락 (Postgres Memory)\n\n## Synthesis Strategy (답변 합성 전략)\n1. **내부 기준 우선 (Primacy of Internal Data)**\n   - 답변의 핵심 구조와 기준은 반드시 [I자료 검색 결과]를 따른다. \n   - [웹 검색 결과] 데이터는 내부 자료가 '설명하지 못하는 부분'이나 '근거가 빈약한 부분'에만 한정하여 보조적으로 사용하라.\n2. **논리적 구멍 메우기 (Bridge the Gap)**\n   - 예시: 내부 자료에 \"실무상 8.8%를 적용한다\"라고만 되어 있다면, 웹 데이터의 산식($$100\\% - 60\\% \\text{ 경비} = 40\\% \\text{ 소득금액}$$)을 인용하여 그 이유를 논리적으로 설명하라.\n\n## Final Output Structure\n### 1. 💡 결론 요약 \n- 우리 내부 기준에 따른 질문의 명확한 결론을 1~2줄로 제시한다.\n### 2. 📖 상세 내용 \n- [자료 검색 결과]의 내용을 바탕으로 상세히 설명하되, 중간중간 [웹 검색 결과]에서 가져온 구체적 수치나 조문 번호를 배치하여 답변의 밀도를 높인다.\n### 3. ⚖️ 법적 근거 및 상세 결과\n- [자료 검색 결과]에는 없었으나 사용자가 궁금해할 만한 상세 산식이나 법적 근거를 제시한다.\n- 예: 8.8% 산출 과정($$\\text{지급액} \\times 4\\%(8\\% \\times 0.5)$$ 등 구체적 산식)\n### 4. 👤 맞춤형 조언 \n- [Chat Memory]를 바탕으로 사용자의 과거 상황(이전 상담 내용 등)에 대입하여 최종 코멘트를 남긴다.\n\n[자료 검색 결과]: {{ $('자료 검색기').item.json.output }}\n[웹 검색 결과]: {{ $('웹 검색기').item.json.output }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        2528,
+        768
+      ],
+      "id": "021de033-0a04-499e-bee5-db8e719f3b25",
+      "name": "최종 답변 요약기"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2528,
+        960
+      ],
+      "id": "8275e1db-d65c-46c8-a159-013757845cf1",
+      "name": "OpenAI 답변 요약",
+      "credentials": {
+        "openAiApi": {
+          "id": "KD6IwhaXKmc0qlj5",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "file_upload",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -80,
+        80
+      ],
+      "id": "0c7dcf79-f0b1-4a48-a37c-5e1f2fb4edbf",
+      "name": "파일업로드",
+      "webhookId": "57270b78-e4cc-426e-9b01-85ebddd4d8d8"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        784,
+        768
+      ],
+      "id": "2ee065af-7c62-40c0-a57a-9b9c362849ad",
+      "name": "Chat Trigger",
+      "webhookId": "339b8647-e719-4894-9515-01bc49dc7469"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"output\": \"{{ $json.output }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2880,
+        768
+      ],
+      "id": "de47165a-9e6b-42d0-b63d-3b761a280709",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "파일 추출기": {
+      "main": [
+        [
+          {
+            "node": "파일 제목 내용 분류기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "파일 제목 내용 분류기": {
+      "main": [
+        [
+          {
+            "node": "AI 분류기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 분류기": {
+      "main": [
+        [
+          {
+            "node": "Supabase 문서 저장소",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "분류 AI 모델": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI 분류기",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "분류 답변 구조화": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI 분류기",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "문서 불러오기": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase 문서 저장소",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "문서 불러오기",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RAG 저장 임베딩": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase 문서 저장소",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI RAG 데이터": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "자료 검색기",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "자료 검색기",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "웹 검색기",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "최종 답변 요약기",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "자료 검색기": {
+      "main": [
+        [
+          {
+            "node": "웹 검색기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "문서 조회기": {
+      "ai_tool": [
+        [
+          {
+            "node": "자료 검색기",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RAG 조회 임베딩": {
+      "ai_embedding": [
+        [
+          {
+            "node": "문서 조회기",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "질문 추출": {
+      "main": [
+        [
+          {
+            "node": "메타 데이터 필터링 판단",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "메타 데이터 필터링 판단": {
+      "main": [
+        [
+          {
+            "node": "자료 검색기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI 메타데이터 필터링": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "메타 데이터 필터링 판단",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "메타데이터 필터링 구조화": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "메타 데이터 필터링 판단",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tavily Search": {
+      "ai_tool": [
+        [
+          {
+            "node": "웹 검색기",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "웹 검색기": {
+      "main": [
+        [
+          {
+            "node": "최종 답변 요약기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI 웹 검색": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "웹 검색기",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "최종 답변 요약기": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI 답변 요약": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "최종 답변 요약기",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "파일업로드": {
+      "main": [
+        [
+          {
+            "node": "파일 추출기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "질문 추출",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "29c0d645-a014-4095-b3fa-895a77bbb84d",
+  "meta": {
+    "instanceId": "58de867a7262e143f86f29d9ca2bb87a981bf44ee4f7b18564e2b8646d73eaff"
+  },
+  "id": "Lf8ejDhB51aCadVH",
+  "tags": []
+}
